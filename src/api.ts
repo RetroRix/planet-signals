@@ -1640,7 +1640,7 @@ async function computeStations(args: {
   callsigns: string[];
 }): Promise<StationsResp> {
   type StationsResult = StationsResp;
-  const cacheKey = `stations:v14:${args.lat.toFixed(2)},${args.lon.toFixed(2)}`;
+  const cacheKey = `stations:v15:${args.lat.toFixed(2)},${args.lon.toFixed(2)}`;
   const cachedRaw = cacheGet(cacheKey, 30 * 60 * 1000);
   if (cachedRaw) {
     try {
@@ -2059,6 +2059,76 @@ async function computeStations(args: {
     ]);
   }
 
+  // --- Direct-source stations (Minneapolis): KQRS via Cumulus's
+  // StreamTheWorld mounts, WCCO via Audacy's AmperWave endpoint.
+  // TuneIn geo-tags KQRS — its resolution is relayed from non-US
+  // egress, so TuneIn answers "Not available in your country" with
+  // no stream even for a US listener — and TuneIn carries no
+  // Audacy streams at all, so WCCO resolves to nothing there.
+  // Both stations are therefore routed around TuneIn, the same
+  // pattern as KPRR via iHeart in El Paso. Health-checked before
+  // they earn a slot, exactly like the El Paso routes.
+  const nearMinneapolis =
+    haversineKm(args.lat, args.lon, 44.9778, -93.265) <= 80 ||
+    (args.city.trim().toLowerCase() === "minneapolis" &&
+      args.countryCode === "US") ||
+    knownIndex("KQRS") >= 0;
+  if (nearMinneapolis) {
+    const prio = (cs: string) => {
+      const i = knownIndex(cs);
+      return i >= 0 ? i : 800;
+    };
+    await Promise.all([
+      (async () => {
+        const streams = [
+          "https://playerservices.streamtheworld.com/api/livestream-redirect/KQRSFMAAC_SC",
+          "https://playerservices.streamtheworld.com/api/livestream-redirect/KQRSFM_SC",
+          "https://playerservices.streamtheworld.com/api/livestream-redirect/KQRSFM.mp3",
+        ];
+        const answers = await mapLimit(streams, 3, (u) =>
+          streamAnswers(u, 8000),
+        );
+        const live = streams.filter((_, i) => answers[i]);
+        if (live.length === 0) return;
+        addStation({
+          name: "92 KQRS",
+          callsign: "KQRS",
+          freq: "92.5 FM",
+          streams: live,
+          source: "Cumulus",
+          homepage: "https://www.92kqrs.com/",
+          favicon: null,
+          bitrate: null,
+          tags: "Classic Rock",
+          lat: null,
+          lon: null,
+          priority: prio("KQRS"),
+          preferName: true,
+        });
+      })(),
+      (async () => {
+        const stream =
+          "https://live.amperwave.net/direct/audacy-wccoamaac-imc";
+        if (!(await streamAnswers(stream, 8000))) return;
+        addStation({
+          name: "830 WCCO",
+          callsign: "WCCO",
+          freq: "830 AM",
+          streams: [stream],
+          source: "Audacy",
+          homepage: "https://www.audacy.com/wccoradio",
+          favicon: null,
+          bitrate: null,
+          tags: "News Talk",
+          lat: null,
+          lon: null,
+          priority: prio("WCCO"),
+          preferName: true,
+        });
+      })(),
+    ]);
+  }
+
   const stations = [...merged.values()]
     .sort(
       (a, b) =>
@@ -2083,7 +2153,22 @@ async function computeStations(args: {
       homepage: s.homepage,
       favicon: s.favicon,
       bitrate: s.bitrate,
-      tags: s.tags,
+      tags: (() => {
+        // Geo guard: "Not available in your country" is TuneIn's
+        // restriction metadata for ITS OWN resolution path (which,
+        // relayed from non-US egress, geo-tags even US listeners).
+        // When the merged entry carries a playable stream from a
+        // direct route or Radio Browser, the label is false for the
+        // listener and must not render.
+        if (!s.tags || s.streams.length === 0) return s.tags;
+        if (!/not available in your country/i.test(s.tags)) return s.tags;
+        const scrubbed = s.tags
+          .replace(/not available in your country/gi, "")
+          .replace(/,\s*,/g, ",")
+          .replace(/^[,\s·|/-]+|[,\s·|/-]+$/g, "")
+          .trim();
+        return scrubbed || null;
+      })(),
       lat: s.lat,
       lon: s.lon,
     }));
