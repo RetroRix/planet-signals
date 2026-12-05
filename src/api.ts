@@ -72,13 +72,20 @@ async function fetchJson<T>(url: string, timeoutMs = 9000): Promise<T | null> {
 // attempts with a short backoff — the server ran two; the browser
 // port faces the raw internet, so it gets one more.
 async function fetchJsonRetry<T>(url: string, timeoutMs = 9000): Promise<T | null> {
-  const first = await fetchJson<T>(url, timeoutMs);
+  // Porting adaptation: the server's 9–12 s timeouts were tuned for
+  // its datacenter egress, where these APIs answer in ~2 s. A
+  // browser on a home/mobile connection (or a congested proxy) can
+  // legitimately need longer, and an aborted-then-null fetch is
+  // indistinguishable from a dead source — so core-branch fetches
+  // get a 20 s floor per attempt.
+  const eff = Math.max(timeoutMs, 20000);
+  const first = await fetchJson<T>(url, eff);
   if (first !== null) return first;
   await new Promise((r) => setTimeout(r, 400));
-  const second = await fetchJson<T>(url, timeoutMs);
+  const second = await fetchJson<T>(url, eff);
   if (second !== null) return second;
   await new Promise((r) => setTimeout(r, 900));
-  return fetchJson<T>(url, timeoutMs);
+  return fetchJson<T>(url, eff);
 }
 
 // Public CORS relays, in order, for the sources that send no
@@ -1343,7 +1350,7 @@ let stationIndexP: Promise<StationIndexRow[]> | null = null;
 function loadStationIndex(): Promise<StationIndexRow[]> {
   if (!stationIndexP) {
     stationIndexP = (async () => {
-      const data = await fetchJson<StationIndexRow[]>(
+      const data = await fetchJsonRetry<StationIndexRow[]>(
         "assets/stations-index.json",
         30000,
       );
