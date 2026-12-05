@@ -195,10 +195,13 @@ export const EL_PASO_EXTRAS = {
 
 // ---------- device persistence ----------
 
+import type { StationData } from "./api";
+
 const LS = {
   place: "ps:place",
   prevCity: "ps:prevCity",
   favorites: "ps:favorites",
+  favStations: "ps-fav-stations-v1",
   layers: "ps:layers",
   basemap: "ps:basemap",
 };
@@ -289,6 +292,61 @@ export function saveFavorites(f: Place[]): void {
   } catch {
     /* ignore */
   }
+}
+
+// ---------- favorite stations ----------
+//
+// A favorite station is a full snapshot of the dial entry — name,
+// callsign, frequency, logo, tags and every stream variant — so it
+// stays playable from the top of the Dial no matter which place is
+// loaded, without depending on that place's catalog containing it.
+
+export function loadFavStations(): StationData[] {
+  try {
+    const raw = localStorage.getItem(LS.favStations);
+    if (raw) {
+      const arr = JSON.parse(raw) as StationData[];
+      if (Array.isArray(arr)) {
+        return arr.filter(
+          (s) => s && typeof s.name === "string" && Array.isArray(s.streams),
+        );
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return [];
+}
+
+export function saveFavStations(list: StationData[]): void {
+  try {
+    localStorage.setItem(LS.favStations, JSON.stringify(list));
+  } catch {
+    /* ignore */
+  }
+}
+
+function normStationName(name: string): string {
+  return name.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+}
+
+// Identity for de-duplication: the same station reached through
+// different sources is one favorite. Callsign decides when both sides
+// carry one; a shared stream URL also proves identity; callsign-less
+// entries fall back to their normalized name.
+export function sameStation(
+  a: Pick<StationData, "name" | "callsign" | "streams">,
+  b: Pick<StationData, "name" | "callsign" | "streams">,
+): boolean {
+  if (a.callsign && b.callsign) return a.callsign === b.callsign;
+  if (a.streams?.length && b.streams?.length) {
+    const bStreams = new Set(b.streams);
+    if (a.streams.some((u) => bStreams.has(u))) return true;
+  }
+  if (!a.callsign && !b.callsign) {
+    return normStationName(a.name) === normStationName(b.name);
+  }
+  return false;
 }
 
 export type LayerKey =

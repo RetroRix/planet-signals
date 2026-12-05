@@ -14,13 +14,16 @@ CITIES,
 EL_PASO_EXTRAS,
 loadBasemap,
 loadFavorites,
+loadFavStations,
 loadLayers,
 loadPlace,
 loadPrevCityKey,
 placeKey,
 samePlace,
+sameStation,
 saveBasemap,
 saveFavorites,
+saveFavStations,
 saveLayers,
 savePlace,
 savePrevCityKey,
@@ -515,6 +518,7 @@ export function App() {
   const [place, setPlace] = useState<Place>(() => loadPlace());
   const [prevCityKey, setPrevCityKey] = useState<string>(() => loadPrevCityKey());
   const [favorites, setFavorites] = useState<Place[]>(() => loadFavorites());
+  const [favStations, setFavStations] = useState<Station[]>(() => loadFavStations());
   const [layers, setLayers] = useState<LayerState>(() => loadLayers());
   const [layersOpen, setLayersOpen] = useState(false);
   const [basemap, setBasemapState] = useState<BasemapKey>(() => loadBasemap());
@@ -836,6 +840,155 @@ export function App() {
     if (samePlace(place, f) && place.kind !== "city") {
       returnToPrevCity();
     }
+  }
+
+  function isFavStation(s: Station): boolean {
+    return favStations.some((f) => sameStation(f, s));
+  }
+
+  function toggleFavStation(s: Station) {
+    setFavStations((prev) => {
+      const next = prev.some((f) => sameStation(f, s))
+        ? prev.filter((f) => !sameStation(f, s))
+        : [
+            ...prev,
+            {
+              ...s,
+              streams: [...s.streams],
+              sources: [...s.sources],
+            },
+          ];
+      saveFavStations(next);
+      return next;
+    });
+  }
+
+  // One row renderer for both the local catalog and the favorite
+  // stations section, so play state and the star stay in sync wherever
+  // a station appears.
+  function renderStationRow(s: Station) {
+    const isCurrent =
+      player.state.station !== null &&
+      stationKey(player.state.station) === stationKey(s);
+    const isPlaying = isCurrent && player.state.playing;
+    const isConnecting = isCurrent && player.state.connecting;
+    const noStream = s.streams.length === 0;
+    const fav = isFavStation(s);
+    return (
+      <li
+        key={stationKey(s)}
+        className="flex items-center gap-3 py-2.5"
+        style={{ borderColor: "var(--border)" }}
+      >
+        <button
+          type="button"
+          disabled={noStream}
+          aria-label={
+            noStream
+              ? `${s.name} — no stream listed`
+              : isPlaying
+                ? `Pause ${s.name}`
+                : isConnecting
+                  ? `Connecting to ${s.name} — trying stream ${player.state.streamIndex + 1} of ${s.streams.length}`
+                  : `Play ${s.name}`
+          }
+          aria-pressed={isPlaying}
+          onClick={() => player.toggle(s)}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base font-bold disabled:opacity-40"
+          style={{
+            background: isCurrent ? "var(--accent)" : "var(--space-surface-alt)",
+            color: isCurrent ? "#04241f" : "var(--accent)",
+            border: "1px solid var(--border)",
+          }}
+        >
+          {isPlaying ? "❚❚" : isConnecting ? "…" : noStream ? "—" : "▶"}
+        </button>
+        {s.favicon ? (
+          <img
+            src={s.favicon}
+            alt=""
+            width={34}
+            height={34}
+            className="h-[34px] w-[34px] shrink-0 rounded-lg object-cover"
+            loading="lazy"
+            onError={(e) => {
+              (e.target as HTMLImageElement).style.display = "none";
+            }}
+          />
+        ) : (
+          <span
+            className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg font-mono text-[10px] font-bold"
+            style={{ background: "var(--space-surface-alt)", color: "var(--accent)" }}
+            aria-hidden="true"
+          >
+            {(s.callsign ?? "FM").slice(0, 4)}
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15px] font-semibold">
+            {s.name}
+            {isPlaying && (
+              <span className="ml-2 font-mono text-[10px] font-bold tracking-widest" style={{ color: "#f87171" }}>
+                ● LIVE
+              </span>
+            )}
+            {isConnecting && (
+              <span className="ml-2 font-mono text-[10px] font-bold tracking-widest" style={{ color: "#fbbf24" }}>
+                {player.state.streamIndex > 0
+                  ? `STREAM ${player.state.streamIndex + 1}/${s.streams.length}`
+                  : "CONNECTING"}
+              </span>
+            )}
+          </p>
+          <p className="truncate text-[13px]" style={{ color: "var(--dim)" }}>
+            {[
+              s.freq,
+              s.tags?.split(",").slice(0, 2).join(" · "),
+              s.bitrate ? `${s.bitrate} kbps` : null,
+              noStream
+                ? "no stream listed"
+                : s.streams.length > 1
+                  ? `${s.streams.length} streams`
+                  : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "Live stream"}
+          </p>
+        </div>
+        <span
+          className="shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] tracking-wide"
+          style={{ borderColor: "var(--border)", color: "var(--dim)" }}
+        >
+          {s.sources.join(" · ")}
+        </span>
+        <button
+          type="button"
+          aria-label={
+            fav
+              ? `Remove ${s.name} from favorite stations`
+              : `Save ${s.name} as a favorite station`
+          }
+          aria-pressed={fav}
+          onClick={() => toggleFavStation(s)}
+          className="shrink-0 px-1 text-lg leading-none"
+          style={{ color: fav ? "#fbbf24" : "var(--dim)" }}
+        >
+          {fav ? "★" : "☆"}
+        </button>
+        {s.homepage && (
+          <a
+            href={s.homepage}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={`${s.name} website`}
+            className="shrink-0 px-1 text-sm"
+            style={{ color: "var(--dim)" }}
+          >
+            ↗
+          </a>
+        )}
+      </li>
+    );
   }
 
   function selectSearchResult(r: SearchResult) {
@@ -1559,6 +1712,14 @@ export function App() {
       {viewTab === "dial" && (
       <div role="tabpanel" id="panel-dial" aria-labelledby="tab-dial" className="mt-2">
         <SectionCard id="radio">
+          {favStations.length > 0 && (
+            <div className="mb-4 border-b pb-2" style={{ borderColor: "var(--border)" }}>
+              <Kicker color="#fbbf24">★ Favorite stations</Kicker>
+              <ul className="divide-y" style={{ borderColor: "var(--border)" }}>
+                {favStations.map((s) => renderStationRow(s))}
+              </ul>
+            </div>
+          )}
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <Kicker>The dial · radio</Kicker>
             <span className="font-mono text-[11px]" style={{ color: "var(--dim)" }}>
@@ -1590,115 +1751,7 @@ export function App() {
             </p>
           )}
           <ul className="mt-3 divide-y" style={{ borderColor: "var(--border)" }}>
-            {stations.map((s) => {
-              const isCurrent =
-                player.state.station !== null &&
-                stationKey(player.state.station) === stationKey(s);
-              const isPlaying = isCurrent && player.state.playing;
-              const isConnecting = isCurrent && player.state.connecting;
-              const noStream = s.streams.length === 0;
-              return (
-                <li
-                  key={stationKey(s)}
-                  className="flex items-center gap-3 py-2.5"
-                  style={{ borderColor: "var(--border)" }}
-                >
-                  <button
-                    type="button"
-                    disabled={noStream}
-                    aria-label={
-                      noStream
-                        ? `${s.name} — no stream listed`
-                        : isPlaying
-                          ? `Pause ${s.name}`
-                          : isConnecting
-                            ? `Connecting to ${s.name} — trying stream ${player.state.streamIndex + 1} of ${s.streams.length}`
-                            : `Play ${s.name}`
-                    }
-                    aria-pressed={isPlaying}
-                    onClick={() => player.toggle(s)}
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base font-bold disabled:opacity-40"
-                    style={{
-                      background: isCurrent ? "var(--accent)" : "var(--space-surface-alt)",
-                      color: isCurrent ? "#04241f" : "var(--accent)",
-                      border: "1px solid var(--border)",
-                    }}
-                  >
-                    {isPlaying ? "❚❚" : isConnecting ? "…" : noStream ? "—" : "▶"}
-                  </button>
-                  {s.favicon ? (
-                    <img
-                      src={s.favicon}
-                      alt=""
-                      width={34}
-                      height={34}
-                      className="h-[34px] w-[34px] shrink-0 rounded-lg object-cover"
-                      loading="lazy"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).style.display = "none";
-                      }}
-                    />
-                  ) : (
-                    <span
-                      className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg font-mono text-[10px] font-bold"
-                      style={{ background: "var(--space-surface-alt)", color: "var(--accent)" }}
-                      aria-hidden="true"
-                    >
-                      {(s.callsign ?? "FM").slice(0, 4)}
-                    </span>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-semibold">
-                      {s.name}
-                      {isPlaying && (
-                        <span className="ml-2 font-mono text-[10px] font-bold tracking-widest" style={{ color: "#f87171" }}>
-                          ● LIVE
-                        </span>
-                      )}
-                      {isConnecting && (
-                        <span className="ml-2 font-mono text-[10px] font-bold tracking-widest" style={{ color: "#fbbf24" }}>
-                          {player.state.streamIndex > 0
-                            ? `STREAM ${player.state.streamIndex + 1}/${s.streams.length}`
-                            : "CONNECTING"}
-                        </span>
-                      )}
-                    </p>
-                    <p className="truncate text-[13px]" style={{ color: "var(--dim)" }}>
-                      {[
-                        s.freq,
-                        s.tags?.split(",").slice(0, 2).join(" · "),
-                        s.bitrate ? `${s.bitrate} kbps` : null,
-                        noStream
-                          ? "no stream listed"
-                          : s.streams.length > 1
-                            ? `${s.streams.length} streams`
-                            : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ") || "Live stream"}
-                    </p>
-                  </div>
-                  <span
-                    className="shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] tracking-wide"
-                    style={{ borderColor: "var(--border)", color: "var(--dim)" }}
-                  >
-                    {s.sources.join(" · ")}
-                  </span>
-                  {s.homepage && (
-                    <a
-                      href={s.homepage}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`${s.name} website`}
-                      className="shrink-0 px-1 text-sm"
-                      style={{ color: "var(--dim)" }}
-                    >
-                      ↗
-                    </a>
-                  )}
-                </li>
-              );
-            })}
+            {stations.map((s) => renderStationRow(s))}
           </ul>
           {player.state.error && (
             <p className="mt-2 text-sm" style={{ color: "#fca5a5" }} role="alert">
