@@ -1640,7 +1640,7 @@ async function computeStations(args: {
   callsigns: string[];
 }): Promise<StationsResp> {
   type StationsResult = StationsResp;
-  const cacheKey = `stations:v15:${args.lat.toFixed(2)},${args.lon.toFixed(2)}`;
+  const cacheKey = `stations:v16:${args.lat.toFixed(2)},${args.lon.toFixed(2)}`;
   const cachedRaw = cacheGet(cacheKey, 30 * 60 * 1000);
   if (cachedRaw) {
     try {
@@ -2127,6 +2127,153 @@ async function computeStations(args: {
         });
       })(),
     ]);
+  }
+
+  // --- Direct-source stations (sweep routes): the same TuneIn
+  // failure shape found in the other tab cities — a major station
+  // whose TuneIn entry resolves to zero streams because the owner
+  // network (Audacy / Cumulus) does not feed TuneIn a playable
+  // resolution. Each route below was verified live at fix time
+  // (HTTP 200 + audio content-type / ADTS frames) and is
+  // health-checked again here before it earns a slot, exactly like
+  // the El Paso and Minneapolis routes.
+  const stw = (mount: string) =>
+    `https://playerservices.streamtheworld.com/api/livestream-redirect/${mount}`;
+  const amp = (mount: string) => `https://live.amperwave.net/direct/${mount}`;
+  const directRoutes: {
+    callsign: string;
+    name: string;
+    freq: string;
+    source: string;
+    homepage: string | null;
+    tags: string | null;
+    streams: string[];
+    lat: number;
+    lon: number;
+    city: string;
+  }[] = [
+    {
+      callsign: "KRLD",
+      name: "NewsRadio 1080 KRLD",
+      freq: "1080 AM",
+      source: "Audacy",
+      homepage: "https://www.audacy.com/krld",
+      tags: "News Talk",
+      streams: [amp("audacy-krldamaac-imc")],
+      lat: 32.7767,
+      lon: -96.797,
+      city: "dallas",
+    },
+    {
+      callsign: "WBAP",
+      name: "WBAP 820 AM",
+      freq: "820 AM",
+      source: "Cumulus",
+      homepage: "https://www.wbap.com/",
+      tags: "News Talk",
+      streams: [stw("WBAPAMAAC_SC"), stw("WBAPAM_SC"), stw("WBAPAM.mp3")],
+      lat: 32.7767,
+      lon: -96.797,
+      city: "dallas",
+    },
+    {
+      callsign: "KLIF",
+      name: "KLIF 570 AM",
+      freq: "570 AM",
+      source: "Cumulus",
+      homepage: "https://www.klif.com/",
+      tags: "News Talk",
+      streams: [stw("KLIFAMAAC_SC"), stw("KLIFAM_SC"), stw("KLIFAM.mp3")],
+      lat: 32.7767,
+      lon: -96.797,
+      city: "dallas",
+    },
+    {
+      callsign: "KLOS",
+      name: "95.5 KLOS",
+      freq: "95.5 FM",
+      source: "Cumulus",
+      homepage: "https://www.955klos.com/",
+      tags: "Classic Rock",
+      streams: [stw("KLOSFMAAC_SC"), stw("KLOSFM_SC"), stw("KLOSFM.mp3")],
+      lat: 34.0522,
+      lon: -118.2437,
+      city: "los angeles",
+    },
+    {
+      callsign: "WKQX",
+      name: "101 WKQX",
+      freq: "101.1 FM",
+      source: "Cumulus",
+      homepage: "https://www.101wkqx.com/",
+      tags: "Alternative Rock",
+      streams: [stw("WKQXFMAAC_SC"), stw("WKQXFM_SC"), stw("WKQXFM.mp3")],
+      lat: 41.8781,
+      lon: -87.6298,
+      city: "chicago",
+    },
+    {
+      callsign: "WFAN",
+      name: "WFAN 66 AM / 101.9 FM",
+      freq: "660 AM",
+      source: "Audacy",
+      homepage: "https://www.audacy.com/wfan",
+      tags: "Sports Talk",
+      streams: [amp("audacy-wfanamaac-imc")],
+      lat: 40.7128,
+      lon: -74.006,
+      city: "new york",
+    },
+    {
+      callsign: "WCBS",
+      name: "WCBS-FM 101.1",
+      freq: "101.1 FM",
+      source: "Audacy",
+      homepage: "https://www.audacy.com/wcbsfm",
+      tags: "Classic Hits",
+      streams: [amp("audacy-wcbsfmaac-imc")],
+      lat: 40.7128,
+      lon: -74.006,
+      city: "new york",
+    },
+  ];
+  const activeRoutes = directRoutes.filter(
+    (r) =>
+      haversineKm(args.lat, args.lon, r.lat, r.lon) <= 80 ||
+      (args.city.trim().toLowerCase() === r.city &&
+        args.countryCode === "US") ||
+      knownIndex(r.callsign) >= 0,
+  );
+  if (activeRoutes.length > 0) {
+    await Promise.all(
+      activeRoutes.map(async (r) => {
+        // Streams probed one at a time per route: a burst of
+        // simultaneous stream probes can starve each other on a
+        // slow connection and fail a healthy station's check.
+        const answers: boolean[] = [];
+        for (const u of r.streams) {
+          answers.push(await streamAnswers(u, 8000));
+        }
+        const live = r.streams.filter((_, i) => answers[i]);
+        if (live.length === 0) return;
+        const idx = knownIndex(r.callsign);
+        addStation({
+          name: r.name,
+          callsign: r.callsign,
+          freq: r.freq,
+          streams: live,
+          source: r.source,
+          homepage: r.homepage,
+          favicon: null,
+          bitrate: null,
+          tags: r.tags,
+          lat: null,
+          lon: null,
+          priority: idx >= 0 ? idx : 800,
+          preferName: true,
+        });
+      }),
+    );
   }
 
   const stations = [...merged.values()]
