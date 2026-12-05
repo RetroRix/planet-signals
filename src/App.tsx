@@ -877,7 +877,7 @@ export function App() {
     return (
       <li
         key={stationKey(s)}
-        className="flex items-center gap-3 py-2.5"
+        className="flex items-center gap-2 py-2.5 min-[480px]:gap-3"
         style={{ borderColor: "var(--border)" }}
       >
         <button
@@ -925,7 +925,7 @@ export function App() {
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-semibold">
+          <p className="text-[15px] leading-snug font-semibold">
             {s.name}
             {isPlaying && (
               <span className="ml-2 font-mono text-[10px] font-bold tracking-widest" style={{ color: "#f87171" }}>
@@ -941,6 +941,7 @@ export function App() {
             )}
           </p>
           <p className="truncate text-[13px]" style={{ color: "var(--dim)" }}>
+            <span className="min-[480px]:hidden">{s.sources.join(" · ")} · </span>
             {[
               s.freq,
               s.tags?.split(",").slice(0, 2).join(" · "),
@@ -956,7 +957,7 @@ export function App() {
           </p>
         </div>
         <span
-          className="shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] tracking-wide"
+          className="shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] tracking-wide max-[479px]:hidden"
           style={{ borderColor: "var(--border)", color: "var(--dim)" }}
         >
           {s.sources.join(" · ")}
