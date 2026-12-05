@@ -65,13 +65,19 @@ async function fetchJson<T>(url: string, timeoutMs = 9000): Promise<T | null> {
   }
 }
 
-// One retry for the core branches: individual upstream fetches fail
-// intermittently, and a dropped branch used to leave a whole panel
-// silently empty for that load.
+// Retries for the core branches: individual upstream fetches fail
+// intermittently (a large payload's first attempt through a slow or
+// congested connection stalls most often), and a dropped branch
+// used to leave a whole panel silently empty for that load. Three
+// attempts with a short backoff — the server ran two; the browser
+// port faces the raw internet, so it gets one more.
 async function fetchJsonRetry<T>(url: string, timeoutMs = 9000): Promise<T | null> {
   const first = await fetchJson<T>(url, timeoutMs);
   if (first !== null) return first;
   await new Promise((r) => setTimeout(r, 400));
+  const second = await fetchJson<T>(url, timeoutMs);
+  if (second !== null) return second;
+  await new Promise((r) => setTimeout(r, 900));
   return fetchJson<T>(url, timeoutMs);
 }
 
@@ -1339,7 +1345,7 @@ function loadStationIndex(): Promise<StationIndexRow[]> {
     stationIndexP = (async () => {
       const data = await fetchJson<StationIndexRow[]>(
         "assets/stations-index.json",
-        20000,
+        30000,
       );
       return data ?? [];
     })();
