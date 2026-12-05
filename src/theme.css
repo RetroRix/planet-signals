@@ -1,0 +1,110 @@
+/* Planet Signals — a night observatory. Always dark: the product is a
+   live-signals instrument, and its reference design is the deep-navy
+   Glass-style look, in light or dark system mode alike. */
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+@import "leaflet/dist/leaflet.css";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #04101f;
+  --surface: #0a1c30;
+  --text: #e8f1f8;
+  --dim: #8fa8bf;
+  --border: #1c3355;
+  --accent: #2dd4bf;
+  --radius: 14px;
+  --space-surface: var(--surface);
+  --space-surface-alt: #0d2240;
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+/* Phone tap targets: at least 32px tall. */
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+}
+
+body {
+  background: var(--bg);
+}
+
+/* ---- Leaflet map + Planet Signals markers ---- */
+.ps-map {
+  height: 380px;
+  width: 100%;
+  background: #06182e;
+  z-index: 0;
+}
+@media (min-width: 768px) {
+  .ps-map { height: 460px; }
+}
+.ps-marker {
+  background: transparent;
+  border: none;
+}
+.ps-plane, .ps-pin, .ps-iss, .ps-airport, .ps-station {
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65));
+  line-height: 0;
+}
+.leaflet-popup-content-wrapper {
+  background: #0a1c30;
+  color: #e8f1f8;
+  border: 1px solid #1c3355;
+  border-radius: 10px;
+}
+.leaflet-popup-tip { background: #0a1c30; }
+.leaflet-popup-content { font-size: 13px; line-height: 1.45; }
+.leaflet-bar a {
+  background: #0a1c30;
+  color: #e8f1f8;
+  border-color: #1c3355;
+}
+.leaflet-control-attribution {
+  background: rgba(4, 16, 31, 0.72) !important;
+  color: #5f7894 !important;
+  font-size: 9px !important;
+}
+.leaflet-control-attribution a { color: #7d99b5 !important; }
+
+/* Full-screen map: the console element itself goes fullscreen
+   (native) or becomes a full-viewport fixed overlay (fallback);
+   either way the Leaflet box fills it. */
+.ps-map-shell:fullscreen {
+  border-radius: 0;
+  background: var(--bg);
+}
+.ps-map-shell:fullscreen .ps-map,
+.ps-map-fixed .ps-map {
+  height: 100%;
+}
+
+/* thin scrollbars for the hourly strip */
+.ps-scroll-x {
+  scrollbar-width: thin;
+  scrollbar-color: #1c3355 transparent;
+}

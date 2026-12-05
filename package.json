@@ -1,0 +1,23 @@
+{
+  "name": "planet-signals-pages",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun run build.mjs"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5.100.10",
+    "hls.js": "^1.7.4",
+    "leaflet": "^1.9.4",
+    "react": "19.2.5",
+    "react-dom": "19.2.5",
+    "satellite.js": "^7.2.0",
+    "tz-lookup": "^6.1.25"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.1.13",
+    "playwright-core": "^1.65.2",
+    "tailwindcss": "4.1.13",
+    "tailwindcss-safe-area": "1.3.0"
+  }
+}
