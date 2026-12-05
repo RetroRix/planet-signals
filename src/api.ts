@@ -2148,7 +2148,19 @@ async function computeStations(args: {
       })(),
       callsign: s.callsign,
       freq: s.freq ?? freqOf(s.name),
-      streams: orderVariants(s.streams),
+      streams: (() => {
+        const ordered = orderVariants(s.streams);
+        // AmperWave "direct" endpoints mint a fresh session for the
+        // listener at play time; session-bearing edge URLs resolved
+        // through TuneIn were minted for the resolver's IP/geo and
+        // can be refused or expire before the listener presses play.
+        // A direct endpoint in the list therefore leads.
+        const direct = ordered.filter((u) =>
+          /live\.amperwave\.net\/direct\//i.test(u),
+        );
+        if (direct.length === 0) return ordered;
+        return [...direct, ...ordered.filter((u) => !direct.includes(u))];
+      })(),
       sources: s.sources,
       homepage: s.homepage,
       favicon: s.favicon,
