@@ -1465,16 +1465,25 @@ function parseMetar(rawIn: string): ParsedMetar | null {
   };
 }
 
+async function fetchTextRetry(url: string, timeoutMs: number): Promise<string | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const text = await fetchText(url, timeoutMs);
+    if (text !== null) return text;
+    await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+  }
+  return null;
+}
+
 async function fetchMetar(icao: string): Promise<ParsedMetar | null> {
   // MET Norway's tafmetar text (several recent reports, oldest
   // first — the last line is the newest) and VATSIM's single latest
   // report race; whichever report is newest wins.
   const [metText, vatsimText] = await Promise.all([
-    fetchText(
+    fetchTextRetry(
       `https://api.met.no/weatherapi/tafmetar/1.0/metar.txt?icao=${icao}`,
-      10000,
+      15000,
     ),
-    fetchText(`https://metar.vatsim.net/${icao}`, 10000),
+    fetchTextRetry(`https://metar.vatsim.net/${icao}`, 15000),
   ]);
   const candidates: ParsedMetar[] = [];
   if (metText) {
